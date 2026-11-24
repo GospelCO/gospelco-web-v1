@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
 import {
-  ArrowUpRight, Menu, X, Globe, Video, Palette, Sparkles, ChevronRight
+  ArrowUpRight, Menu, X, Globe, Video, Palette, Sparkles, ChevronRight, ChevronLeft
 } from "lucide-react";
 import { services, waUrl, type Service } from "./data/services";
 
@@ -79,6 +79,194 @@ function SectionLabel({ children }: { children: ReactNode }) {
   return <p className="eyebrow"><span className="eyebrow-dot" />{children}</p>;
 }
 
+const RETAINERS = [
+  {
+    id: "video",
+    title: "VIDEO PRODUCTION & EDITING RETAINER",
+    description: "Monthly video editing and production support for businesses that want consistent content.",
+    link: "/services/video-production-editing-retainer"
+  },
+  {
+    id: "growth",
+    title: "BUSINESS GROWTH & STRATEGY RETAINER",
+    description: "Ongoing business and marketing strategy, priority reviews, recommendations and strategic support.",
+    link: "/services/business-growth-strategy-retainer"
+  },
+  {
+    id: "graphics",
+    title: "CAROUSEL & GRAPHICS RETAINER",
+    description: "Monthly social media carousels, campaign graphics and consistent visual communication.",
+    link: "/services/carousel-graphics-retainer"
+  },
+  {
+    id: "custom",
+    title: "CUSTOM RETAINER",
+    description: "A tailored monthly arrangement for businesses requiring a combination of services or a different scope.",
+    link: "#retainer-enquiry"
+  }
+] as const;
+
+function RetainerSection() {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+
+  const scrollToCard = (index: number) => {
+    const track = trackRef.current;
+    const card = track?.children[index] as HTMLElement | undefined;
+    if (!track || !card) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    track.scrollTo({ left: card.offsetLeft - track.offsetLeft, behavior: reduced ? "auto" : "smooth" });
+  };
+
+  const move = (direction: number) => {
+    const next = Math.max(0, Math.min(RETAINERS.length - 1, active + direction));
+    setActive(next);
+    scrollToCard(next);
+  };
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    const onScroll = () => {
+      const cards = Array.from(track.children) as HTMLElement[];
+      const trackLeft = track.getBoundingClientRect().left;
+      let nearest = 0;
+      let distance = Number.POSITIVE_INFINITY;
+      cards.forEach((card, index) => {
+        const nextDistance = Math.abs(card.getBoundingClientRect().left - trackLeft);
+        if (nextDistance < distance) {
+          distance = nextDistance;
+          nearest = index;
+        }
+      });
+      setActive(nearest);
+    };
+    track.addEventListener("scroll", onScroll, { passive: true });
+    return () => track.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return <section className="new-section retainer-selector-section" id="retainers" aria-labelledby="retainers-heading">
+    <div className="wrap">
+      <div className="new-section-heading" data-reveal>
+        <SectionLabel>Monthly partnerships</SectionLabel>
+        <h2 id="retainers-heading">More than a <span>one-time project.</span></h2>
+        <p>Work with GospelCO consistently through a monthly creative or strategic partnership built around your business priorities.</p>
+      </div>
+      <div className="retainer-carousel" role="region" aria-label="Retainer options">
+        <div className="retainer-carousel-controls">
+          <button type="button" onClick={() => move(-1)} disabled={active === 0} aria-label="Previous retainer"><ChevronLeft size={18}/></button>
+          <button type="button" onClick={() => move(1)} disabled={active === RETAINERS.length - 1} aria-label="Next retainer"><ChevronRight size={18}/></button>
+        </div>
+        <div className="retainer-track" ref={trackRef} tabIndex={0} aria-label="Scrollable retainer cards"
+          onKeyDown={(event) => {
+            if (event.key === "ArrowRight") { event.preventDefault(); move(1); }
+            if (event.key === "ArrowLeft") { event.preventDefault(); move(-1); }
+          }}>
+          {RETAINERS.map((retainer, index) => <article className="retainer-card" key={retainer.id} aria-label={`${index + 1} of ${RETAINERS.length}: ${retainer.title}`}>
+            <span className="retainer-card-number">{String(index + 1).padStart(2, "0")}</span>
+            <h3>{retainer.title}</h3>
+            <p>{retainer.description}</p>
+            {retainer.id === "custom"
+              ? <a className="text-link" href="#retainer-enquiry">Make an enquiry <ChevronRight size={14}/></a>
+              : <Link className="text-link" to={retainer.link}>View retainer <ChevronRight size={14}/></Link>}
+          </article>)}
+        </div>
+        <div className="retainer-pagination" role="tablist" aria-label="Choose retainer card">
+          {RETAINERS.map((retainer, index) => <button
+            key={retainer.id}
+            type="button"
+            role="tab"
+            aria-selected={active === index}
+            aria-label={`Show ${retainer.title}`}
+            className={active === index ? "active" : ""}
+            onClick={() => { setActive(index); scrollToCard(index); }} />)}
+        </div>
+      </div>
+      <RetainerEnquiryForm />
+    </div>
+  </section>;
+}
+
+function RetainerEnquiryForm() {
+  const startedAt = useRef(Date.now());
+  const [categories, setCategories] = useState<string[]>([]);
+  const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
+  const [error, setError] = useState("");
+
+  const toggleCategory = (category: string) => {
+    setCategories((current) => current.includes(category)
+      ? current.filter((item) => item !== category)
+      : [...current, category]);
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setStatus("loading");
+    setError("");
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const payload = {
+      fullName: String(data.get("fullName") || "").trim(),
+      businessName: String(data.get("businessName") || "").trim(),
+      email: String(data.get("email") || "").trim(),
+      whatsapp: String(data.get("whatsapp") || "").trim(),
+      retainerType: String(data.get("retainerType") || "").trim(),
+      categories,
+      requirements: String(data.get("requirements") || "").trim(),
+      deliverables: String(data.get("deliverables") || "").trim(),
+      budget: String(data.get("budget") || "").trim(),
+      links: String(data.get("links") || "").trim(),
+      additional: String(data.get("additional") || "").trim(),
+      website: String(data.get("website") || "").trim(),
+      elapsedMs: Date.now() - startedAt.current
+    };
+    try {
+      const response = await fetch("/api/retainer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Your enquiry could not be sent.");
+      setStatus("success");
+      form.reset();
+      setCategories([]);
+      startedAt.current = Date.now();
+    } catch (caught) {
+      setStatus("error");
+      setError(caught instanceof Error ? caught.message : "Your enquiry could not be sent.");
+    }
+  };
+
+  return <div className="retainer-enquiry" id="retainer-enquiry" data-reveal>
+    <div className="retainer-enquiry-heading"><SectionLabel>Custom retainer enquiry</SectionLabel><h3>Tell us what your business needs.</h3></div>
+    {status === "success" ? <div className="form-success" role="status"><strong>Enquiry sent successfully.</strong><p>We have received your retainer brief and will follow up at the contact details provided.</p></div> :
+    <form onSubmit={submit}>
+      <div className="honeypot" aria-hidden="true"><label>Website<input name="website" tabIndex={-1} autoComplete="off"/></label></div>
+      <div className="form-grid">
+        <label>Full name *<input name="fullName" type="text" required minLength={2} autoComplete="name"/></label>
+        <label>Business name *<input name="businessName" type="text" required minLength={2} autoComplete="organization"/></label>
+        <label>Email address *<input name="email" type="email" required autoComplete="email"/></label>
+        <label>WhatsApp number with country code *<input name="whatsapp" type="tel" required pattern="^\\+?[0-9][0-9 ()-]{7,20}$" placeholder="+234..." autoComplete="tel"/></label>
+        <label>Type of retainer required *<select name="retainerType" required defaultValue=""><option value="" disabled>Select one</option><option>Video production & editing</option><option>Business growth & strategy</option><option>Carousel & graphics</option><option>Custom / combined retainer</option></select></label>
+        <label>Monthly budget range *<select name="budget" required defaultValue=""><option value="" disabled>Select a range</option><option>Not yet decided</option><option>₦50,000 - ₦100,000</option><option>₦100,000 - ₦250,000</option><option>₦250,000 - ₦500,000</option><option>₦500,000+</option></select></label>
+      </div>
+      <fieldset className="category-picker"><legend>Service categories</legend><div>
+        {["Business strategy","Marketing strategy","Brand identity","Website","Video production","Social media graphics","Other"].map((category) =>
+          <label key={category}><input type="checkbox" checked={categories.includes(category)} onChange={() => toggleCategory(category)}/>{category}</label>)}
+      </div></fieldset>
+      <div className="form-grid">
+        <label className="full-field">Business requirements *<textarea name="requirements" required minLength={20} rows={5} /></label>
+        <label className="full-field">Expected monthly deliverables *<textarea name="deliverables" required minLength={10} rows={4} /></label>
+        <label className="full-field">Website/social media links<input name="links" type="text" placeholder="https://..." /></label>
+        <label className="full-field">Additional information<textarea name="additional" rows={4} /></label>
+      </div>
+      {status === "error" && <p className="form-error" role="alert">{error}</p>}
+      <button className="btn btn-primary form-submit" type="submit" disabled={status === "loading"}>{status === "loading" ? "Sending enquiry..." : "Send retainer enquiry"}<ArrowUpRight size={15}/></button>
+    </form>}
+  </div>;
+}
+
 function Home() {
   const growthSystem = [
     { number: "01", label: "CLARIFY", title: "Start with the right question.", body: "Get clear on your offer, audience and priorities before deciding what to make.", path: "/services/brand-strategy", link: "Explore brand strategy" },
@@ -86,15 +274,15 @@ function Home() {
     { number: "03", label: "SUSTAIN", title: "Create with a clear purpose.", body: "Plan the visual and video content that helps your business show up consistently.", path: "/services/video-editing", link: "Explore content" }
   ];
   return <div className="redesign-site">
-    <Meta title="GospelCO | Strategic Brand & Digital Growth Studio" description="GospelCO is a strategy-led studio for brand identity, websites and content—helping Nigerian businesses bring their next stage into focus." />
+    <Meta title="GospelCO | Business Growth, Brand & Digital Strategy" description="GospelCO helps Nigerian businesses grow through business strategy, marketing, brand identity, websites, video production and monthly creative partnerships." />
     <Header />
     <main>
       <section className="new-hero" id="top">
         <div className="wrap new-hero-grid">
           <div className="new-hero-copy" data-reveal>
-            <SectionLabel>Strategy · Brand · Digital</SectionLabel>
-            <h1>Make the next stage <span>intentional.</span></h1>
-            <p className="new-hero-lead">A strategy-led studio for businesses ready to bring their brand, website and content into sharper focus. We connect the thinking to the making—so every part has a clear job.</p>
+            <SectionLabel>Growth strategy · Brand · Digital</SectionLabel>
+            <h1>Build for business <span>growth.</span></h1>
+            <p className="new-hero-lead">GospelCO is your growth partner for strategy, marketing, brand presentation, websites and consistent content. We clarify priorities, build the right systems and sustain the work that moves your business forward.</p>
             <div className="actions"><a className="btn btn-primary" href={waUrl(START_MESSAGE)}>Plan your next move <ArrowUpRight size={16}/></a><a className="btn btn-outline dark-outline" href="#capabilities">Explore capabilities <ChevronRight size={15}/></a></div>
             <p className="new-hero-note"><span className="purple-dot"/> Clear scope. Considered creative. Built around your brief.</p>
           </div>
@@ -108,7 +296,7 @@ function Home() {
       </section>
 
       <section className="brand-trust" aria-label="GospelCO areas of work">
-        <div className="wrap brand-trust-inner"><span>Brand strategy</span><i/><span>Visual identity</span><i/><span>Web experiences</span><i/><span>Content production</span></div>
+        <div className="wrap brand-trust-inner"><span>Growth strategy</span><i/><span>Marketing</span><i/><span>Brand presentation</span><i/><span>Websites &amp; video</span></div>
       </section>
 
       <section className="new-section case-section" id="case-studies">
@@ -130,6 +318,8 @@ function Home() {
       </section>
 
       <section className="new-section values-section" id="approach"><div className="wrap values-panel" data-reveal><div className="values-symbol"><Sparkles size={34}/></div><div><SectionLabel>Our approach</SectionLabel><h2>Strategy first. <span>Then the right moves.</span></h2><p>We start by understanding your business, audience, priorities and constraints. From there, we shape a clear scope across brand, web or content—without forcing a preset package onto a brief that needs something different.</p><a className="btn btn-primary" href={waUrl("Hi GospelCO, I'd like to discuss the priorities for my business.")}>Let's discuss your goals <ArrowUpRight size={15}/></a></div></div></section>
+
+      <RetainerSection />
 
       <section className="new-final-cta"><div className="wrap" data-reveal><SectionLabel>Ready for the next stage?</SectionLabel><h2>Bring your next move <span>into focus.</span></h2><p>Tell us about your business, what needs attention and where you want to go next.</p><a className="btn btn-primary" href={waUrl(FINAL_MESSAGE)}>Start a WhatsApp conversation <ArrowUpRight size={16}/></a></div></section>
     </main>
@@ -168,13 +358,19 @@ function ServicePage({ service }: { service: Service }) {
           <div className="service-hero-art" data-reveal><div className="art-glow"/><div className="service-image-frame"><img src={service.image} alt={service.imageAlt} loading="eager"/><span className="image-edge-label">GOSPELCO / {service.number.split("/")[0].trim()}</span></div><div className="art-caption"><span>CREATIVE SERVICE</span><span>BUILT AROUND THE BRIEF</span></div></div>
         </section>
         <section className="section wrap">
-          <div className="section-intro" data-reveal><SectionLabel>The offer</SectionLabel><h2>What you <em>get.</em></h2><p>{service.processDetail}</p></div>
+          <div className="service-diagnosis-grid" data-reveal>
+            <article><SectionLabel>The problem</SectionLabel><h2>What needs <em>attention.</em></h2><p>{service.problem || service.intro}</p></article>
+            <article><SectionLabel>The outcome</SectionLabel><h2>What progress should <em>look like.</em></h2><p>{service.outcome || "A clearer scope, a usable result and practical next steps agreed before work begins."}</p></article>
+          </div>
+        </section>
+        <section className="section wrap process service-process"><div data-reveal><SectionLabel>How it works</SectionLabel><h2>Clear process. <em>Better work.</em></h2><p>{service.processDetail}</p></div><div className="steps"><article data-reveal><span>01</span><h3>Diagnose &amp; align</h3><p>We clarify the problem, priorities, audience and expected outcome.</p></article><article data-reveal><span>02</span><h3>Confirm scope</h3><p>We agree the deliverables, responsibilities, timing and any revision limits.</p></article><article data-reveal><span>03</span><h3>Create &amp; review</h3><p>We develop the agreed work and use the confirmed review point for feedback.</p></article><article data-reveal><span>04</span><h3>Deliver &amp; hand off</h3><p>Receive the agreed outputs after approval and the stated payment terms are met.</p></article></div></section>
+        <section className="section wrap">
+          <div className="section-intro" data-reveal><SectionLabel>Deliverables</SectionLabel><h2>What you <em>get.</em></h2><p>The final scope is confirmed before work begins.</p></div>
           <div className="deliverable-grid">{service.deliverables.map((item, i) => <article key={item} data-reveal><b>{String(i+1).padStart(2,"0")}</b><span className="green-dot" aria-hidden="true"/><p>{item}</p></article>)}</div>
         </section>
         <section className="section service-price-section" id="pricing"><div className="wrap"><div className="section-head" data-reveal><div><SectionLabel>Pricing guide</SectionLabel><h2>Start with <em>{service.priceLabel}.</em></h2></div><p>Starting price shown for guidance. Final price depends on scope and confirmed deliverables.</p></div>
-          <div className="price-panel" data-reveal><div><span className="price-eyebrow">{service.name}</span><h3>{service.priceLabel}<small>+ / starting point</small></h3><p>{service.priceUnit}. See the agreed quote for exact scope, timing, rights and inclusions.</p></div><div className="price-actions"><a className="btn btn-primary" href={waUrl(service.orderMessage)}>Discuss this service <ArrowUpRight size={14}/></a></div></div>
+          <div className="price-panel" data-reveal><div><span className="price-eyebrow">{service.name}</span><h3>{service.priceLabel}{service.price > 0 && <small>+ / starting point</small>}</h3><p>{service.priceUnit}. See the agreed quote for exact scope, timing, rights and inclusions.</p><p className="fine-print">Hosting, domains, premium licences and other third-party costs are identified separately unless explicitly included.</p></div><div className="price-actions"><a className="btn btn-primary" href={waUrl(service.orderMessage)}>Discuss this service <ArrowUpRight size={14}/></a></div></div>
         </div></section>
-        <section className="section wrap process service-process"><div data-reveal><SectionLabel>How it works</SectionLabel><h2>Clear process. <em>Better projects.</em></h2><p>The same company-wide workflow, adapted to the service and brief.</p></div><div className="steps"><article data-reveal><span>01</span><h3>Brief &amp; discovery</h3><p>{service.processDetail}</p></article><article data-reveal><span>02</span><h3>Create the first draft</h3><p>We work to the agreed deliverables and provide a draft or review point appropriate to this service.</p></article><article data-reveal><span>03</span><h3>Review &amp; revise</h3><p>Give clear feedback within the agreed revision rounds and scope.</p></article><article data-reveal><span>04</span><h3>Final handoff</h3><p>Receive the agreed final files after approval and the payment terms have been met.</p></article></div></section>
         <section className="section wrap"><div className="section-intro" data-reveal><SectionLabel>Frequently asked</SectionLabel><h2>Before we <em>start.</em></h2></div><div className="faq-list">{service.faqs.map(([question, answer]) => <details key={question} data-reveal><summary>{question}</summary><p>{answer}</p></details>)}</div></section>
         <section className="section wrap other-services">
           <div className="section-head" data-reveal><div><SectionLabel>Keep exploring</SectionLabel><h2>Other <em>services.</em></h2></div><p>Bundled scopes are common. Pick another service, or head back to the full overview on the homepage.</p></div>
@@ -197,6 +393,7 @@ export default function App() {
     <Route path="/" element={<Home/>}/>
     <Route path="/index.html" element={<Home/>}/>
     {services.map((service) => <Route key={service.id} path={service.path} element={<ServicePage service={service}/>}/>)}
+    <Route path="/services/video-production-editing-retainer" element={<ServicePage service={services.find((service) => service.id === "video")!}/>}/>
     <Route path="*" element={<NotFound/>}/>
   </Routes></>;
 }

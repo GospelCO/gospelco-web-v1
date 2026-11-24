@@ -7,8 +7,13 @@ import { services } from "./data/services";
 export const ROUTES = [
   {
     path: "/",
-    title: "GospelCO | Strategic Brand & Digital Growth Studio",
-    description: "GospelCO is a strategy-led studio for brand identity, websites and content—helping Nigerian businesses bring their next stage into focus."
+    title: "GospelCO | Business Growth, Brand & Digital Strategy",
+    description: "GospelCO helps Nigerian businesses grow through business strategy, marketing, brand identity, websites, video production and monthly creative partnerships."
+  },
+  {
+    path: "/services/video-production-editing-retainer",
+    title: "Video Production & Editing Retainer | GospelCO",
+    description: "Monthly video editing and production support for businesses that want consistent content."
   },
   ...services.map((service) => ({
     path: service.path,
